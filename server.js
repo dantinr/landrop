@@ -39,7 +39,7 @@ async function main() {
 
   const addresses = getLanAddresses(port);
   console.log('');
-  console.log('  邻传已启动');
+  console.log('  阅后即焚已启动');
   const localUrl = `http://127.0.0.1:${port}`;
   console.log('  本机访问:  ' + localUrl);
   for (const address of addresses) {
@@ -58,7 +58,7 @@ async function main() {
   const stop = async () => {
     if (stopping) return;
     stopping = true;
-    console.log('\n正在停止邻传...');
+    console.log('\n正在停止阅后即焚...');
     await app.stop();
     process.exit(0);
   };
@@ -78,6 +78,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('邻传启动失败:', error.message);
+  console.error('阅后即焚启动失败:', error.message);
   process.exitCode = 1;
 });

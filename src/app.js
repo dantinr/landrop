@@ -28,6 +28,8 @@ const STATIC_FILES = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
+  ['/unread.svg', ['unread.svg', 'image/svg+xml']],
   ['/avatars.js', ['avatars.js', 'text/javascript; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
   ['/vendor/lucide.min.js', ['vendor/lucide.min.js', 'text/javascript; charset=utf-8']],
@@ -160,7 +162,7 @@ async function createLanDropServer(options = {}) {
           Number(singleHeader(request.headers['content-length'])) > MAX_UPLOAD_BYTES
           || Number(singleHeader(request.headers['x-file-size'])) > MAX_UPLOAD_BYTES
         ) {
-          throw new HttpError(413, '单个文件不能超过 500 MB', 'FILE_TOO_LARGE');
+          throw new HttpError(413, '单个文件不能超过 200 MB', 'FILE_TOO_LARGE');
         }
         if (activeUploads.has(uploadId)) {
           throw new HttpError(409, '上传任务编号重复', 'DUPLICATE_UPLOAD_ID');

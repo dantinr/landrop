@@ -19,6 +19,17 @@ const { FileStore } = require('../src/file-store');
 const { decodeFileName, parseByteRange } = require('../src/validation');
 const avatars = require('../wwwroot/avatars');
 
+test('通知脚本和未读图标可加载，静态文件白名单仍限制其他路径', async (context) => {
+  const { baseUrl } = await roomFixture(context);
+  for (const [url, mime] of [['/notifications.js', 'text/javascript'], ['/unread.svg', 'image/svg+xml']]) {
+    const asset = await fetch(baseUrl + url);
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get('content-type').split(';')[0], mime);
+    assert.ok((await asset.text()).length > 0);
+  }
+  assert.equal((await fetch(baseUrl + '/notifications.json')).status, 404);
+});
+
 test('聊天、上传、文件广播和下载可以完整工作', async (context) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'landrop-test-'));
   const app = await createLanDropServer({ host: '127.0.0.1', port: 0, dataDir });
@@ -34,8 +45,8 @@ test('聊天、上传、文件广播和下载可以完整工作', async (context
 
   const page = await fetch(baseUrl);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /邻传/u);
-  assert.equal((await (await fetch(`${baseUrl}/api/status`)).json()).maxUploadBytes, 500 * 1024 * 1024);
+  assert.match(await page.text(), /阅后即焚/u);
+  assert.equal((await (await fetch(`${baseUrl}/api/status`)).json()).maxUploadBytes, 200 * 1024 * 1024);
 
   const alice = await connectClient(baseUrl, '小林', 'device-alice-test');
   const bob = await connectClient(baseUrl, '书房电脑', 'device-bob-test');

@@ -978,7 +978,7 @@ textarea:focus-visible,
   flex-wrap: wrap;
   gap: 2px;
   flex: 0 0 auto;
-  max-width: 220px;
+  max-width: 240px;
 }
 
 .room-actions [hidden] {
@@ -1096,6 +1096,77 @@ textarea:focus-visible,
 .people-dialog::backdrop {
   background: rgba(18, 28, 24, 0.32);
 }
+
+.notification-dialog {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+}
+
+.notification-options {
+  padding: 4px 18px 12px;
+  font-size: 14px;
+}
+
+.notification-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  cursor: pointer;
+}
+
+.notification-options label svg {
+  width: 18px;
+  color: var(--muted);
+}
+
+.notification-options input {
+  appearance: none;
+  margin: 0 0 0 auto;
+  width: 38px;
+  height: 22px;
+  background: #818b86;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.notification-options input::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 3px;
+  border-radius: 50%;
+  background: white;
+}
+
+.notification-options input:checked { background: var(--accent); }
+.notification-options input:checked::before { transform: translateX(16px); }
+.notification-options label:has(input:disabled) { opacity: .55; }
+.notification-options input:disabled { cursor: default; }
+.notification-sound {
+  position: relative;
+  border-block: 1px solid var(--border);
+}
+
+#notify-test {
+  position: absolute;
+  right: 52px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+}
+
+#notify-status, #notify-secure {
+  margin: 0 0 6px 28px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#notify-secure { color: var(--accent); }
+#notify-status:empty { display: none; }
+#notification-settings.muted { color: var(--amber); }
 
 .avatar-dialog {
   max-width: calc(100vw - 24px);

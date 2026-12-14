@@ -1,7 +1,8 @@
 'use strict';
 
-const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const avatars = window.LanDropAvatars;
+const appBaseUrl = new URL('./', location.href);
 
 const elements = {
   connectionState: document.querySelector('#connection-state'),
@@ -104,6 +105,7 @@ const state = {
 };
 
 const mobileChatMedia = window.matchMedia('(max-width: 900px)');
+const roomAlerts = createRoomAlerts(state.roomId);
 
 init();
 
@@ -254,10 +256,11 @@ function connectSocket() {
   clearTimeout(state.reconnectTimer);
   setConnectionState('reconnecting', state.socket ? '正在重连' : '正在连接');
 
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const socket = new WebSocket(
-    `${protocol}//${location.host}/ws?deviceId=${encodeURIComponent(state.deviceId)}&room=${encodeURIComponent(state.roomId)}`,
-  );
+  const url = appUrl('ws');
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.searchParams.set('deviceId', state.deviceId);
+  url.searchParams.set('room', state.roomId);
+  const socket = new WebSocket(url);
   state.socket = socket;
 
   socket.addEventListener('open', () => {
@@ -344,7 +347,12 @@ function handleSocketPayload(payload) {
     if (payload.message.kind === 'offline') {
       updateTypingUser({ clientId: payload.message.sender?.id, active: false });
     }
-    appendMessage(payload.message);
+    const message = payload.message;
+    if (message.id && !state.messageIds.has(message.id) && message.sender?.id !== state.clientId
+        && (message.kind === 'text' || (message.kind === 'file' && (!mobileChatMedia.matches || isImageFile(message.file))))) {
+      roomAlerts.receive(message);
+    }
+    appendMessage(message);
     if (payload.message.kind === 'file' && payload.message.file) {
       state.files.set(payload.message.file.id, payload.message.file);
       renderFiles();
@@ -570,6 +578,7 @@ function resizeComposer() {
 }
 
 function renderHistory(messages) {
+  roomAlerts.reconcile(messages);
   state.messageIds.clear();
   for (const row of elements.messages.querySelectorAll('.message-row')) row.remove();
   for (const message of messages) appendMessage(message, false);
@@ -658,6 +667,7 @@ function trimChatHistory() {
     }
   }
   for (const row of expired) {
+    roomAlerts.remove([row.dataset.messageId]);
     state.messageIds.delete(row.dataset.messageId);
     row.remove();
   }
@@ -665,6 +675,7 @@ function trimChatHistory() {
 
 function removeMessages(messageIds) {
   if (!Array.isArray(messageIds)) return;
+  roomAlerts.remove(messageIds);
   const removedIds = new Set(messageIds);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   for (const row of elements.messages.querySelectorAll('.message-row:not(.system-message-row)')) {
@@ -767,12 +778,13 @@ function openImagePreview(file) {
 }
 
 function fileDownloadUrl(file) {
-  const url = new URL(file.downloadUrl, location.origin);
+  const url = appUrl(file.downloadUrl);
   if (state.roomId && state.roomSession) url.searchParams.set('session', state.roomSession);
   return url.href;
 }
 
 function clearMessageView() {
+  roomAlerts.clear();
   for (const row of elements.messages.querySelectorAll('.message-row')) row.remove();
   state.messageIds.clear();
   elements.chatEmpty.hidden = false;
@@ -936,7 +948,7 @@ function uploadFiles(fileList) {
   }
   for (const file of files) {
     if (file.size > MAX_UPLOAD_BYTES) {
-      showToast(`${file.name}：单个文件不能超过 500 MB`, true);
+      showToast(`${file.name}：单个文件不能超过 200 MB`, true);
       continue;
     }
     startUpload(file);
@@ -977,7 +989,7 @@ function startUpload(file) {
     if (xhr.status >= 200 && xhr.status < 300) {
       finishUpload(upload, 'done', '上传完成');
     } else {
-      let message = xhr.status === 413 ? '单个文件不能超过 500 MB' : '上传失败';
+      let message = xhr.status === 413 ? '单个文件不能超过 200 MB' : '上传失败';
       try { message = JSON.parse(xhr.responseText).message || message; } catch {}
       finishUpload(upload, 'failed', message);
     }
@@ -1240,7 +1252,9 @@ function openPeopleDialog() {
 }
 
 async function copyCurrentAddress() {
-  const address = new URL(state.roomId ? `/?room=${encodeURIComponent(state.roomId)}` : '/', location.origin).href;
+  const url = appUrl('');
+  if (state.roomId) url.searchParams.set('room', state.roomId);
+  const address = url.href;
   try {
     await navigator.clipboard.writeText(address);
     showToast(state.roomId ? '邀请链接已复制' : '地址已复制');
@@ -1257,8 +1271,13 @@ async function copyCurrentAddress() {
   }
 }
 
+function appUrl(path) {
+  return new URL(path.replace(/^\//u, ''), appBaseUrl);
+}
+
 function roomApi(suffix) {
-  return `${state.roomId ? `/api/rooms/${encodeURIComponent(state.roomId)}` : '/api'}${suffix}`;
+  const path = state.roomId ? `api/rooms/${encodeURIComponent(state.roomId)}` : 'api';
+  return appUrl(path + suffix).href;
 }
 
 function roomHeaders() {
@@ -1287,7 +1306,7 @@ function renderRoom(serverName) {
   elements.serverName.title = elements.serverName.textContent;
   elements.roomStatus.hidden = !room?.capacity;
   elements.roomStatus.textContent = room?.capacity ? `${state.users.length} / ${room.capacity} 人${state.isOwner ? ' · 房主' : ''}` : '';
-  document.title = room?.id ? `${room.name} · 邻传` : '邻传';
+  roomAlerts.setRoomName(room?.id ? room.name : '');
 }
 
 async function createRoom(event) {
@@ -1307,7 +1326,7 @@ async function createRoom(event) {
     // Check persistence before creating a room so the owner credential survives navigation.
     localStorage.setItem('landrop-storage-check', '1');
     localStorage.removeItem('landrop-storage-check');
-    const response = await fetch('/api/rooms', {
+    const response = await fetch(appUrl('api/rooms'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: elements.roomName.value.trim(), capacity: Number(elements.roomCapacity.value) }),
     });
@@ -1315,9 +1334,10 @@ async function createRoom(event) {
     if (!response.ok) throw new Error(result.message || '创建失败');
     localStorage.setItem(`landrop-owner-${result.room.id}`, result.ownerToken);
     created = true;
-    elements.createdRoomLink.href = result.room.invitePath;
+    const inviteUrl = appUrl(result.room.invitePath).href;
+    elements.createdRoomLink.href = inviteUrl;
     if (roomWindow.closed) throw new Error('新标签页已关闭，请点击下方链接打开已创建的聊天室。');
-    roomWindow.location.replace(new URL(result.room.invitePath, location.origin).href);
+    roomWindow.location.replace(inviteUrl);
     elements.createRoomDialog.close();
     showToast('聊天室已在新标签页打开');
   } catch (error) {
@@ -1349,6 +1369,7 @@ async function destroyRoom() {
 }
 
 function roomUnavailable(message, canRetry) {
+  roomAlerts.closeSettings();
   if (elements.imageViewer.open) elements.imageViewer.close();
   state.roomUnavailable = true;
   state.connected = false;
