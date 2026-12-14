@@ -6,9 +6,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { JsonStore } = require('./json-store');
 const { HttpError } = require('./validation');
+const { validateMaxUploadMB } = require('./config');
 
 const FILE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const MAX_STORED_NAME_LENGTH = 240;
 const MAX_STORED_NAME_BYTES = 240;
 const INVALID_WINDOWS_NAME_CHARACTERS = /[<>:"/\\|?*\u0000-\u001f]/gu;
@@ -16,7 +16,8 @@ const HAS_INVALID_WINDOWS_NAME_CHARACTER = /[<>:"/\\|?*\u0000-\u001f]/u;
 const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu;
 
 class FileStore {
-  constructor(dataDir) {
+  constructor(dataDir, maxUploadMB) {
+    this.maxUploadBytes = validateMaxUploadMB(maxUploadMB) * 1024 * 1024;
     this.legacyFilesDir = path.join(dataDir, 'files');
     this.uploadsDir = path.join(dataDir, 'uploads');
     this.tempDir = path.join(dataDir, 'incoming');
@@ -90,6 +91,12 @@ class FileStore {
     }
   }
 
+  checkUploadSize(bytes) {
+    if (bytes > this.maxUploadBytes) {
+      throw new HttpError(413, `单个文件不能超过 ${this.maxUploadBytes / (1024 * 1024)} MB`, 'FILE_TOO_LARGE');
+    }
+  }
+
   async receive(request, details, onProgress = null) {
     const id = crypto.randomUUID();
     const temporaryPath = path.join(this.tempDir, `${id}.part`);
@@ -101,9 +108,7 @@ class FileStore {
     try {
       handle = await fsp.open(temporaryPath, 'wx');
       for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-        if (bytesWritten + chunk.length > MAX_UPLOAD_BYTES) {
-          throw new HttpError(413, '单个文件不能超过 200 MB', 'FILE_TOO_LARGE');
-        }
+        this.checkUploadSize(bytesWritten + chunk.length);
         await writeAll(handle, chunk);
         bytesWritten += chunk.length;
         hash.update(chunk);
@@ -342,4 +347,4 @@ function isFileRecord(record) {
   );
 }
 
-module.exports = { FILE_ID_PATTERN, MAX_UPLOAD_BYTES, FileStore };
+module.exports = { FILE_ID_PATTERN, FileStore };

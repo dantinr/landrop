@@ -9,7 +9,8 @@ const crypto = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const { remoteAddress } = require('./client-ip');
 const { DailyMessageLimit } = require('./daily-message-limit');
-const { FILE_ID_PATTERN, MAX_UPLOAD_BYTES } = require('./file-store');
+const { FILE_ID_PATTERN } = require('./file-store');
+const { validateMaxUploadMB } = require('./config');
 const { RoomStore, publicRoom } = require('./room-store');
 const { createChatStorage } = require('./redis-chat-store');
 const avatars = require('../wwwroot/avatars');
@@ -44,8 +45,9 @@ async function createLanDropServer(options = {}) {
   const version = (await fsp.readFile(path.join(__dirname, '..', 'VERSION'), 'utf8')).trim();
   const trustLoopbackProxy = options.trustLoopbackProxy === true;
   const dailyMessageLimit = new DailyMessageLimit(dataDir, options.dailyMessageLimit, options.now);
+  const maxUploadMB = validateMaxUploadMB(options.maxUploadMB);
   const chatStorage = await createChatStorage(options);
-  const rooms = new RoomStore(dataDir, options.chatHistoryLimit, chatStorage);
+  const rooms = new RoomStore(dataDir, options.chatHistoryLimit, chatStorage, maxUploadMB);
   try {
     await Promise.all([rooms.init(), dailyMessageLimit.init()]);
   } catch (error) {
@@ -139,7 +141,7 @@ async function createLanDropServer(options = {}) {
           version,
           room: publicRoom(room),
           onlineCount: (room.id ? uniqueClients(readyClients(clients)) : readyClients(clients)).length,
-          maxUploadBytes: MAX_UPLOAD_BYTES,
+          maxUploadBytes: fileStore.maxUploadBytes,
           chatHistoryLimit: chatStore.limit,
           availableBytes: await fileStore.availableBytes(),
         });
@@ -158,12 +160,8 @@ async function createLanDropServer(options = {}) {
           singleHeader(request.headers['content-length']),
           singleHeader(request.headers['x-file-size']),
         );
-        if (
-          Number(singleHeader(request.headers['content-length'])) > MAX_UPLOAD_BYTES
-          || Number(singleHeader(request.headers['x-file-size'])) > MAX_UPLOAD_BYTES
-        ) {
-          throw new HttpError(413, '单个文件不能超过 200 MB', 'FILE_TOO_LARGE');
-        }
+        fileStore.checkUploadSize(Number(singleHeader(request.headers['content-length'])));
+        fileStore.checkUploadSize(Number(singleHeader(request.headers['x-file-size'])));
         if (activeUploads.has(uploadId)) {
           throw new HttpError(409, '上传任务编号重复', 'DUPLICATE_UPLOAD_ID');
         }
@@ -322,6 +320,7 @@ async function createLanDropServer(options = {}) {
         room: publicRoom(room),
         roomSession: room.id ? client.session : undefined,
         chatQuota: dailyMessageLimit.status(client.id),
+        maxUploadBytes: fileStore.maxUploadBytes,
         chatHistoryLimit: chatStore.limit,
         history,
         files: fileStore.list().map((file) => publicFile(file, room.id)),

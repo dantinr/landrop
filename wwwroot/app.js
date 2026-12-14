@@ -1,6 +1,5 @@
 'use strict';
 
-const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const avatars = window.LanDropAvatars;
 const appBaseUrl = new URL('./', location.href);
 
@@ -85,6 +84,7 @@ const state = {
   connected: false,
   chatQuota: null,
   chatHistoryLimit: 20,
+  maxUploadBytes: null,
   quotaTimer: null,
   reconnectDelay: 800,
   reconnectTimer: null,
@@ -306,6 +306,7 @@ function handleSocketPayload(payload) {
     state.roomSession = payload.roomSession;
     state.room = payload.room;
     state.roomUnavailable = false;
+    renderUploadLimit(payload.maxUploadBytes);
     elements.unavailableDialog.close();
     state.chatHistoryLimit = Number.isSafeInteger(payload.chatHistoryLimit) && payload.chatHistoryLimit > 0
       ? payload.chatHistoryLimit : 20;
@@ -872,6 +873,15 @@ async function refreshFiles() {
   }
 }
 
+function renderUploadLimit(bytes) {
+  if (!Number.isSafeInteger(bytes) || bytes < 1) return;
+  state.maxUploadBytes = bytes;
+  const limit = `${bytes / (1024 * 1024)} MB`;
+  document.querySelector('#upload-limit').textContent = `单个文件不超过 ${limit}，上传后发到聊天中`;
+  elements.chooseImages.title = `上传图片（单张不超过 ${limit}）`;
+  elements.chooseImages.setAttribute('aria-label', elements.chooseImages.title);
+}
+
 async function refreshStatus() {
   if (state.roomId && !state.roomSession) return;
   try {
@@ -880,6 +890,7 @@ async function refreshStatus() {
     const status = await response.json();
     if (state.roomUnavailable) return;
     renderVersion(status.version);
+    renderUploadLimit(status.maxUploadBytes);
     renderRoom(status.serverName);
     elements.storageLabel.textContent = Number.isFinite(status.availableBytes)
       ? `可用 ${formatBytes(status.availableBytes)}`
@@ -947,8 +958,8 @@ function uploadFiles(fileList) {
     return;
   }
   for (const file of files) {
-    if (file.size > MAX_UPLOAD_BYTES) {
-      showToast(`${file.name}：单个文件不能超过 200 MB`, true);
+    if (state.maxUploadBytes && file.size > state.maxUploadBytes) {
+      showToast(`${file.name}：单个文件不能超过 ${state.maxUploadBytes / (1024 * 1024)} MB`, true);
       continue;
     }
     startUpload(file);
@@ -989,7 +1000,7 @@ function startUpload(file) {
     if (xhr.status >= 200 && xhr.status < 300) {
       finishUpload(upload, 'done', '上传完成');
     } else {
-      let message = xhr.status === 413 ? '单个文件不能超过 200 MB' : '上传失败';
+      let message = xhr.status === 413 ? '文件超过上传上限' : '上传失败';
       try { message = JSON.parse(xhr.responseText).message || message; } catch {}
       finishUpload(upload, 'failed', message);
     }

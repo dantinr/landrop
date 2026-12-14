@@ -1,5 +1,6 @@
 {
   "dailyMessageLimit": 0,
+  "maxUploadMB": 200,
   "chatHistoryLimit": 20,
   "chatStorage": "json",
   "redisUrl": "redis://127.0.0.1:6380",

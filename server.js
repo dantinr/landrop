@@ -29,6 +29,7 @@ async function main() {
     host: process.env.HOST || '0.0.0.0',
     dataDir,
     dailyMessageLimit: config.dailyMessageLimit,
+    maxUploadMB: config.maxUploadMB,
     chatHistoryLimit: config.chatHistoryLimit,
     chatStorage: config.chatStorage,
     redis: config.redis,
@@ -46,6 +47,7 @@ async function main() {
     console.log('  局域网访问: ' + address);
   }
   console.log('  文件目录:  ' + path.join(dataDir, 'uploads'));
+  console.log(`  单文件上限: ${config.maxUploadMB} MB`);
   console.log('  每日发送:  ' + (config.dailyMessageLimit === 0
     ? '不限'
     : `每设备 ${config.dailyMessageLimit} 条（文字、文件和图片合计）`));

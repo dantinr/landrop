@@ -678,18 +678,50 @@ test('VERSION 与 npm 元数据遵循版本约定', async () => {
   assert.equal(packageLock.packages[''].version, version);
 });
 
+test('单文件上限配置对公共和专有房间同时生效，拒绝无效配置', async (context) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'landrop-upload-config-'));
+  context.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const configPath = path.join(dir, 'config.json');
+  for (const maxUploadMB of [0, -1, 1.5, '20', null, true, 2 ** 33]) {
+    await fs.writeFile(configPath, JSON.stringify({ maxUploadMB }));
+    await assert.rejects(readConfig(configPath), /maxUploadMB/u);
+    await assert.rejects(createLanDropServer({ dataDir: dir, maxUploadMB }), /maxUploadMB/u);
+  }
+  await fs.writeFile(configPath, JSON.stringify({ maxUploadMB: 1 }));
+  const { baseUrl, sockets } = await roomFixture(context, await readConfig(configPath));
+  const created = await createTestRoom(baseUrl, '上传测试', 2);
+  for (const room of [{}, created.room]) {
+    const member = await connectClient(baseUrl, '测试', undefined, {}, room);
+    sockets.push(member.socket);
+    const prefix = room.id ? `${baseUrl}/api/rooms/${room.id}` : `${baseUrl}/api`;
+    const headers = { Origin: baseUrl, 'X-File-Name': Buffer.from('test.bin').toString('base64url') };
+    if (room.id) headers['X-Room-Session'] = member.welcome.roomSession;
+    const limit = 1024 * 1024;
+    assert.equal(member.welcome.maxUploadBytes, limit);
+    assert.equal((await (await fetch(prefix + '/status', { headers })).json()).maxUploadBytes, limit);
+    const upload = await fetch(prefix + '/files', { method: 'POST', headers, body: Buffer.alloc(limit) });
+    assert.equal(upload.status, 201);
+    const rejected = await fetch(prefix + '/files', {
+      method: 'POST', headers: { ...headers, 'X-File-Size': String(limit + 1) }, body: 'x',
+    });
+    assert.equal(rejected.status, 413);
+    assert.deepEqual(await rejected.json(), { error: 'FILE_TOO_LARGE', message: '单个文件不能超过 1 MB' });
+  }
+});
+
 test('每日消息上限配置默认不限，支持正整数，非法配置会阻止启动', async (context) => {
   const configDir = await fs.mkdtemp(path.join(os.tmpdir(), 'landrop-config-test-'));
   const configPath = path.join(configDir, 'config.json');
   context.after(() => fs.rm(configDir, { recursive: true, force: true }));
 
   const storageDefaults = { chatStorage: 'json', redis: { url: process.env.LANDROP_REDIS_URL || 'redis://127.0.0.1:6380', keyPrefix: 'landrop:chat:' } };
-  assert.deepEqual(await readConfig(configPath), { dailyMessageLimit: 0, chatHistoryLimit: 20, ...storageDefaults });
+  assert.deepEqual(await readConfig(configPath), { dailyMessageLimit: 0, chatHistoryLimit: 20, maxUploadMB: 200, ...storageDefaults });
   for (const config of [{}, { dailyMessageLimit: 0 }, { dailyMessageLimit: 100, chatHistoryLimit: 5 }]) {
     await fs.writeFile(configPath, `\uFEFF${JSON.stringify(config)}`);
     assert.deepEqual(await readConfig(configPath), {
       dailyMessageLimit: config.dailyMessageLimit ?? 0,
       chatHistoryLimit: config.chatHistoryLimit ?? 20,
+      maxUploadMB: 200,
       ...storageDefaults,
     });
   }

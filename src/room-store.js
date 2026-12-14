@@ -11,10 +11,11 @@ const { HttpError } = require('./validation');
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{32}$/u;
 
 class RoomStore {
-  constructor(dataDir, chatHistoryLimit, chatStorage) {
+  constructor(dataDir, chatHistoryLimit, chatStorage, maxUploadMB) {
     this.dataDir = dataDir;
     this.roomsDir = path.join(dataDir, 'rooms');
     this.chatHistoryLimit = chatHistoryLimit;
+    this.maxUploadMB = maxUploadMB;
     this.chatStorage = chatStorage || { create: (directory, limit) => new ChatStore(directory, limit), clear: async () => {} };
     this.rooms = new Map();
   }
@@ -47,7 +48,7 @@ class RoomStore {
       deviceSessions: new Map(), pendingMessageRemovals: new Set(),
       responses: new Map(), uploadBroadcastTimer: null,
       metadata: new JsonStore(path.join(directory, 'room.json'), null),
-      fileStore: new FileStore(directory),
+      fileStore: new FileStore(directory, this.maxUploadMB),
       chatStore: this.chatStorage.create(directory, this.chatHistoryLimit, metadata.id),
     };
     await Promise.all([room.fileStore.init(), room.chatStore.init()]);

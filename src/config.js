@@ -4,6 +4,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const DEFAULT_CHAT_HISTORY_LIMIT = 20;
+const DEFAULT_MAX_UPLOAD_MB = 200;
+
+function validateMaxUploadMB(value = DEFAULT_MAX_UPLOAD_MB) {
+  if (!Number.isSafeInteger(value) || value < 1 || !Number.isSafeInteger(value * 1024 * 1024)) {
+    throw new Error('maxUploadMB 必须是正整数，换算后的字节数不能超过安全整数范围');
+  }
+  return value;
+}
 
 function validateDailyMessageLimit(value) {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -62,6 +70,7 @@ async function readConfig(filePath = path.join(__dirname, '..', 'config.json')) 
   }
 
   return {
+    maxUploadMB: validateMaxUploadMB(config.maxUploadMB),
     dailyMessageLimit: validateDailyMessageLimit(
       Object.hasOwn(config, 'dailyMessageLimit') ? config.dailyMessageLimit : 0,
     ),
@@ -73,4 +82,4 @@ async function readConfig(filePath = path.join(__dirname, '..', 'config.json')) 
   };
 }
 
-module.exports = { DEFAULT_CHAT_HISTORY_LIMIT, readConfig, validateChatHistoryLimit, validateDailyMessageLimit, validateChatStorage, validateRedisOptions };
+module.exports = { DEFAULT_CHAT_HISTORY_LIMIT, DEFAULT_MAX_UPLOAD_MB, readConfig, validateMaxUploadMB, validateChatHistoryLimit, validateDailyMessageLimit, validateChatStorage, validateRedisOptions };

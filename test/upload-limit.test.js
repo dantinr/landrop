@@ -8,11 +8,10 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const test = require('node:test');
 const { createLanDropServer } = require('../src/app');
-const { MAX_UPLOAD_BYTES } = require('../src/file-store');
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 test('恰好 200 MB 和空文件可以上传，超限声明会立即收到 413', async (context) => {
   const { baseUrl, dataDir } = await startServer(context);
-  assert.equal(MAX_UPLOAD_BYTES, 200 * 1024 * 1024);
   const status = await (await fetch(`${baseUrl}/api/status`)).json();
   assert.equal(status.maxUploadBytes, MAX_UPLOAD_BYTES);
 
@@ -45,12 +44,13 @@ test('恰好 200 MB 和空文件可以上传，超限声明会立即收到 413',
 });
 
 test('分块上传按实际字节限制，缺失或伪造大小提示不能绕过，拒绝后可重新上传', async (context) => {
-  const { baseUrl, dataDir } = await startServer(context);
+  const { baseUrl, dataDir } = await startServer(context, { maxUploadMB: 2 });
+  const limit = 2 * 1024 * 1024;
   const chunk = Buffer.alloc(1024 * 1024, 0x62);
-  const atLimitChunks = Array(MAX_UPLOAD_BYTES / chunk.length).fill(chunk);
+  const atLimitChunks = Array(limit / chunk.length).fill(chunk);
   const atLimit = await upload(baseUrl, {}, Readable.from(atLimitChunks));
   assert.equal(atLimit.status, 201);
-  assert.equal(atLimit.body.file.size, MAX_UPLOAD_BYTES);
+  assert.equal(atLimit.body.file.size, limit);
 
   for (const advertisedSize of [undefined, '1']) {
     const headers = { 'X-Upload-Id': 'upload-limit-reusable' };
@@ -58,6 +58,7 @@ test('分块上传按实际字节限制，缺失或伪造大小提示不能绕�
     const rejected = await upload(baseUrl, headers, Readable.from([...atLimitChunks, Buffer.from('x')]));
     assert.equal(rejected.status, 413);
     assert.equal(rejected.body.error, 'FILE_TOO_LARGE');
+    assert.equal(rejected.body.message, '单个文件不能超过 2 MB');
     assert.deepEqual(await fs.readdir(path.join(dataDir, 'incoming')), []);
     assert.equal((await fs.readdir(path.join(dataDir, 'uploads'))).some((name) => name.endsWith('.part')), false);
     const retry = await upload(baseUrl, headers, Buffer.from('retry'));
@@ -65,15 +66,15 @@ test('分块上传按实际字节限制，缺失或伪造大小提示不能绕�
     assert.equal(retry.body.file.size, 5);
   }
   const files = (await (await fetch(`${baseUrl}/api/files`)).json()).files;
-  assert.deepEqual(files.map((file) => file.size).sort((a, b) => a - b), [5, 5, MAX_UPLOAD_BYTES]);
+  assert.deepEqual(files.map((file) => file.size).sort((a, b) => a - b), [5, 5, limit]);
   const history = JSON.parse(await fs.readFile(path.join(dataDir, 'messages.json'), 'utf8'));
   assert.equal(history.length, 3);
   assert.equal((await fetch(`${baseUrl}/api/status`)).status, 200);
 });
 
-async function startServer(context) {
+async function startServer(context, options = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'landrop-upload-limit-'));
-  const app = await createLanDropServer({ host: '127.0.0.1', port: 0, dataDir });
+  const app = await createLanDropServer({ host: '127.0.0.1', port: 0, dataDir, ...options });
   context.after(async () => {
     await app.stop();
     await fs.rm(dataDir, { recursive: true, force: true });
