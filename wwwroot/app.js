@@ -594,7 +594,6 @@ function appendMessage(message, animateScroll = true) {
     - elements.messages.scrollTop
     - elements.messages.clientHeight < 100;
   state.messageIds.add(message.id);
-  elements.chatEmpty.hidden = true;
 
   const own = message.sender?.id === state.clientId;
   const row = document.createElement('article');
@@ -794,8 +793,8 @@ function clearMessageView() {
 
 function updateChatEmptyState() {
   const selector = mobileChatMedia.matches
-    ? '.message-row:not(.file-message-row), .image-message-row'
-    : '.message-row';
+    ? '.message-row:not(.system-message-row, .file-message-row), .image-message-row'
+    : '.message-row:not(.system-message-row)';
   elements.chatEmpty.hidden = Boolean(elements.messages.querySelector(selector));
 }
 

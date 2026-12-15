@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="hacker">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-    <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#16755b">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#0a130e">
     <title>阅后即焚</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <script src="./theme.js"></script>
     <link rel="stylesheet" href="./styles.css">
     <script src="./vendor/lucide.min.js" defer></script>
     <script src="./avatars.js" defer></script>
@@ -17,7 +18,8 @@
     <div class="app-shell">
       <header class="topbar">
         <div class="brand" aria-label="阅后即焚">
-          <img src="./favicon.svg" width="34" height="34" alt="">
+          <img src="./favicon.svg" width="46" height="46" alt="">
+          <span class="brand-terminal" aria-hidden="true"><i data-lucide="terminal"></i></span>
           <div>
             <h1>阅后即焚</h1>
             <div class="brand-meta">
@@ -43,6 +45,10 @@
           <button class="icon-button" id="copy-address" type="button" title="复制当前地址" aria-label="复制当前地址">
             <i data-lucide="copy" aria-hidden="true"></i>
           </button>
+          <button class="icon-button theme-button" id="choose-theme" type="button" title="切换主题" aria-label="切换主题" aria-haspopup="dialog" aria-controls="theme-dialog">
+            <i data-lucide="palette" aria-hidden="true"></i>
+            <span>主题</span>
+          </button>
           <button class="profile-avatar-button" id="choose-avatar" type="button" title="修改头像" aria-label="修改头像" aria-haspopup="dialog" aria-controls="avatar-dialog">
             <span id="current-avatar" aria-hidden="true"></span>
           </button>
@@ -52,13 +58,13 @@
       <main class="workspace">
         <section class="chat-panel" aria-labelledby="chat-title">
           <div class="panel-heading chat-heading">
-            <div>
-              <h2 id="chat-title">聊天</h2>
-              <p id="server-name">公共房间</p>
-              <p id="room-status" hidden></p>
-              <p id="chat-quota" aria-live="polite"></p>
-              <p id="history-policy">仅保留最近 20 条聊天记录</p>
-              <p>成员离开后，自动清除其消息</p>
+            <div class="chat-identity">
+              <span class="heading-icon" aria-hidden="true"><i data-lucide="messages-square"></i></span>
+              <div class="chat-room">
+                <h2 id="chat-title">聊天</h2>
+                <p id="server-name">公共房间</p>
+                <p id="room-status" hidden></p>
+              </div>
             </div>
             <div class="room-actions">
               <button class="icon-button" id="notification-settings" type="button" title="消息通知" aria-label="消息通知" aria-haspopup="dialog" aria-controls="notification-dialog"><i data-lucide="bell" aria-hidden="true"></i></button>
@@ -68,11 +74,19 @@
               <button class="icon-button danger-button" id="destroy-room" type="button" title="销毁聊天室" aria-label="销毁聊天室" hidden><i data-lucide="trash-2" aria-hidden="true"></i></button>
               <button class="icon-button" id="clear-view" type="button" title="清空当前显示" aria-label="清空当前显示"><i data-lucide="eraser" aria-hidden="true"></i></button>
             </div>
+            <div class="chat-policy">
+              <p id="history-policy">仅保留最近 20 条聊天记录</p>
+              <p>成员离开后，自动清除其消息</p>
+              <p id="chat-quota" aria-live="polite"></p>
+            </div>
           </div>
 
           <div class="messages" id="messages" aria-live="polite" aria-label="聊天消息">
             <div class="empty-state" id="chat-empty">
-              <div class="empty-icon"><i data-lucide="message-circle" aria-hidden="true"></i></div>
+              <div class="empty-icon" aria-hidden="true">
+                <span class="empty-comic"><i data-lucide="message-circle-more"></i></span>
+                <span class="empty-terminal"><i data-lucide="terminal"></i></span>
+              </div>
               <strong>还没有消息</strong>
               <span>发一条消息开始聊天</span>
             </div>
@@ -95,15 +109,19 @@
             ></textarea>
             <button class="send-button" id="send-button" type="submit" title="发送消息" aria-label="发送消息">
               <i data-lucide="send" aria-hidden="true"></i>
+              <span>发送</span>
             </button>
           </form>
         </section>
 
         <aside class="transfer-panel" aria-labelledby="upload-title">
           <div class="panel-heading">
-            <div>
-              <h2 id="upload-title">发送文件</h2>
-              <p id="upload-limit">上传后发到聊天中</p>
+            <div class="transfer-identity">
+              <span class="heading-icon" aria-hidden="true"><i data-lucide="file-up"></i></span>
+              <div>
+                <h2 id="upload-title">发送文件</h2>
+                <p id="upload-limit">上传后发到聊天中</p>
+              </div>
             </div>
             <button class="icon-button" id="choose-files-top" type="button" title="选择文件" aria-label="选择文件">
               <i data-lucide="plus" aria-hidden="true"></i>
@@ -113,7 +131,6 @@
           <div class="drop-zone" id="drop-zone" role="button" tabindex="0" aria-label="选择或拖拽文件上传">
             <div class="drop-icon"><i data-lucide="upload-cloud" aria-hidden="true"></i></div>
             <strong>拖拽文件到这里</strong>
-            <span>或</span>
             <button class="secondary-button" id="choose-files" type="button">
               <i data-lucide="folder-open" aria-hidden="true"></i>
               选择文件
@@ -140,12 +157,34 @@
               </div>
             </div>
             <div class="file-list" id="file-list">
-              <div class="files-empty" id="files-empty">暂无文件</div>
+              <div class="files-empty" id="files-empty">
+                <i data-lucide="folder-open" aria-hidden="true"></i>
+                <span>暂无文件</span>
+              </div>
             </div>
           </section>
         </aside>
       </main>
     </div>
+
+    <dialog class="people-dialog theme-dialog" id="theme-dialog" aria-labelledby="theme-title">
+      <div class="dialog-heading">
+        <h2 id="theme-title">切换主题</h2>
+        <form method="dialog"><button class="icon-button" aria-label="关闭主题选择" title="关闭"><i data-lucide="x" aria-hidden="true"></i></button></form>
+      </div>
+      <div class="theme-options">
+        <button class="theme-option" type="button" data-theme-choice="pop" aria-pressed="false">
+          <span class="theme-swatch theme-swatch-pop" aria-hidden="true"><i data-lucide="messages-square"></i></span>
+          <span>波普</span>
+          <i data-lucide="check" class="theme-check" aria-hidden="true"></i>
+        </button>
+        <button class="theme-option" type="button" data-theme-choice="hacker" aria-pressed="true">
+          <span class="theme-swatch theme-swatch-hacker" aria-hidden="true"><i data-lucide="terminal"></i></span>
+          <span>Hacker</span>
+          <i data-lucide="check" class="theme-check" aria-hidden="true"></i>
+        </button>
+      </div>
+    </dialog>
 
     <dialog class="people-dialog notification-dialog" id="notification-dialog" aria-labelledby="notification-title">
       <div class="dialog-heading">

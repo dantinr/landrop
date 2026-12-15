@@ -19,9 +19,14 @@ const { FileStore } = require('../src/file-store');
 const { decodeFileName, parseByteRange } = require('../src/validation');
 const avatars = require('../wwwroot/avatars');
 
-test('通知脚本和未读图标可加载，静态文件白名单仍限制其他路径', async (context) => {
+test('主题脚本、通知脚本和未读图标可加载，静态文件白名单仍限制其他路径', async (context) => {
   const { baseUrl } = await roomFixture(context);
-  for (const [url, mime] of [['/notifications.js', 'text/javascript'], ['/unread.svg', 'image/svg+xml']]) {
+  const assets = [
+    ['/theme.js', 'text/javascript'],
+    ['/notifications.js', 'text/javascript'],
+    ['/unread.svg', 'image/svg+xml'],
+  ];
+  for (const [url, mime] of assets) {
     const asset = await fetch(baseUrl + url);
     assert.equal(asset.status, 200);
     assert.equal(asset.headers.get('content-type').split(';')[0], mime);
