@@ -2,8 +2,11 @@
 
 const { execFile } = require('node:child_process');
 const path = require('node:path');
+const { promisify } = require('node:util');
 const { createLanDropServer, getLanAddresses } = require('./src/app');
 const { readConfig } = require('./src/config');
+
+const execFileAsync = promisify(execFile);
 
 function readPort() {
   const portArgument = process.argv.find((argument) => argument.startsWith('--port='));
@@ -15,6 +18,29 @@ function readPort() {
   }
 
   return port;
+}
+
+async function selectBrowserAddress(addresses, port) {
+  if (addresses.length <= 1) return addresses[0];
+
+  // Prefer a physical adapter, then an adapter with a default gateway.
+  const command = [
+    'Get-NetIPConfiguration |',
+    "Where-Object { $_.NetAdapter.Status -eq 'Up' -and $_.IPv4Address } |",
+    'Sort-Object @{Expression={-not $_.NetAdapter.HardwareInterface}},',
+    '@{Expression={-not $_.IPv4DefaultGateway}},',
+    '@{Expression={$_.NetIPv4Interface.InterfaceMetric}} |',
+    'ForEach-Object { $_.IPv4Address.IPAddress }',
+  ].join(' ');
+  try {
+    const { stdout } = await execFileAsync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command', command,
+    ], { windowsHide: true, timeout: 15000 });
+    const preferred = stdout.trim().split(/\s+/).map((ip) => `http://${ip}:${port}`);
+    return preferred.find((address) => addresses.includes(address));
+  } catch {
+    return undefined;
+  }
 }
 
 async function main() {
@@ -36,9 +62,12 @@ async function main() {
     trustLoopbackProxy: process.env.LANDROP_TRUST_PROXY === 'loopback',
   });
 
-  await app.start();
+  const listener = await app.start();
 
-  const addresses = getLanAddresses(port);
+  const addresses = getLanAddresses(port).filter((address) => (
+    listener.address === '0.0.0.0' || listener.address === '::'
+    || address === `http://${listener.address}:${port}`
+  ));
   console.log('');
   console.log('  阅后即焚已启动');
   const localUrl = `http://127.0.0.1:${port}`;
@@ -69,12 +98,18 @@ async function main() {
   process.on('SIGTERM', stop);
 
   if (process.platform === 'win32' && process.argv.includes('--open-browser')) {
+    const browserUrl = await selectBrowserAddress(addresses, port);
+    if (stopping) return;
+    if (!browserUrl) {
+      console.log('  未能确定可用的局域网地址，请手动访问上方显示的地址。');
+      return;
+    }
     // START treats its first quoted argument as a window title.
-    execFile('cmd.exe', ['/d', '/c', 'start', '""', localUrl], {
+    execFile('cmd.exe', ['/d', '/c', 'start', '""', browserUrl], {
       windowsHide: true,
       windowsVerbatimArguments: true,
     }, (error) => {
-      if (error) console.error('无法自动打开浏览器，请手动访问:', localUrl);
+      if (error) console.error('无法自动打开浏览器，请手动访问:', browserUrl);
     });
   }
 }
